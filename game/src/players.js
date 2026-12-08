@@ -7,6 +7,7 @@ import {
   BALL_PHYSICS,
   BALL_RADIUS,
   FORMATION,
+  GOAL_MOUTH_HALF,
   KEYS,
   PITCH,
   PITCH_CENTER_X,
@@ -34,6 +35,8 @@ function makePlayer(teamIndex, slot, def) {
     homeX: 0,
     homeY: 0,
     stealAt: -10, // last steal time, for the cooldown
+    shotCooldown: 0, // seconds until this player may shoot again
+    passCooldown: 0, // seconds until this player may pass again
     isControlled: false,
   };
 }
@@ -179,15 +182,18 @@ function updateKeeper(player, ball, ownGoalX, dt) {
 
 /**
  * One AI player for a frame. `press` means this team is chasing the ball;
- * `carrier` is the player holding it, if any.
+ * `carrier` is the player holding it, if any. `report` (optional) takes
+ * { onShot, onPass } so the match can count real shots and passes.
  */
-function updateAiPlayer(player, ball, teams, carrier, press, dt) {
+function updateAiPlayer(player, ball, teams, carrier, press, dt, report) {
   const ownGoalX = TEAM_DEFS[player.team].attacksRight ? PITCH.left : PITCH.right;
   if (player.role === 'GK') {
     updateKeeper(player, ball, ownGoalX, dt);
     return;
   }
   recoverStamina(player, false, dt);
+  player.shotCooldown = Math.max(0, player.shotCooldown - dt);
+  player.passCooldown = Math.max(0, player.passCooldown - dt);
 
   const myTeam = teams[player.team];
   const otherTeam = teams[1 - player.team];
@@ -197,8 +203,26 @@ function updateAiPlayer(player, ball, teams, carrier, press, dt) {
     // Carry it forward: dribble toward the opposing goal, veering from pressure.
     const goalX = TEAM_DEFS[player.team].attacksRight ? PITCH.right : PITCH.left;
     const nearestFoe = nearestOutfielder(otherTeam, { x: player.x, y: player.y });
+    const foeDistance = nearestFoe ? distance(nearestFoe.x, nearestFoe.y, player.x, player.y) : Infinity;
+    // Pressed hard in our own half: lay it off to the teammate upfield.
+    if (foeDistance < 80 && player.passCooldown <= 0) {
+      player.passCooldown = 5;
+      const receiver = passBall(ball, player, teams, { x: TEAM_DEFS[player.team].attacksRight ? 1 : -1, y: 0 });
+      if (receiver) {
+        report?.onPass?.(player.team, player, receiver);
+        return;
+      }
+    }
+    // In shooting range: take the shot — the keeper has to earn his clean sheet.
+    const distToGoal = Math.hypot(goalX - player.x, PITCH_CENTER_Y - player.y);
+    if (distToGoal < 300 && player.shotCooldown <= 0) {
+      player.shotCooldown = 4;
+      shootBall(ball, player, 0.55 + Math.random() * 0.35, (Math.random() * 2 - 1) * 0.7, dt);
+      report?.onShot?.(player.team, player);
+      return;
+    }
     let targetY = PITCH_CENTER_Y + (player.y - PITCH_CENTER_Y) * 0.4;
-    if (nearestFoe && distance(nearestFoe.x, nearestFoe.y, player.x, player.y) < 90) {
+    if (nearestFoe && foeDistance < 90) {
       targetY = player.y + (player.y < PITCH_CENTER_Y ? -120 : 120);
     }
     steer(player, goalX, targetY, SPEEDS.walk * 0.92, dt);
@@ -239,14 +263,15 @@ function updateAiPlayer(player, ball, teams, carrier, press, dt) {
 
 /**
  * Move every player one frame. `controlled` is the user's player (null in
- * menus); `carrier` is whoever holds the ball, if anyone.
+ * menus); `carrier` is whoever holds the ball, if anyone. `report` is
+ * passed through to AI shots and passes so the match can count them.
  */
-export function updatePlayers(teams, ball, controlled, carrier, dt) {
+export function updatePlayers(teams, ball, controlled, carrier, dt, report) {
   for (const team of teams) {
     for (const player of team.players) {
       if (player === controlled) continue;
       const press = ball.owner === null || ball.owner.team !== player.team;
-      updateAiPlayer(player, ball, teams, carrier, press, dt);
+      updateAiPlayer(player, ball, teams, carrier, press, dt, report);
     }
   }
 }

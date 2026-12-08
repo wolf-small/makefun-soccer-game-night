@@ -22,32 +22,51 @@ function pose(match, { score, clock, phase, flash = 0 }) {
   match.flash = flash;
   match.frozen = true;
   match.particles = [];
+  match.goldenGoal = false;
+  match.overtime = 0;
 }
 
-/** Pose the midfield battle the cover shows: 1–0, ball in play, both teams up. */
+/** Seed the match-data counters so a posed frame shows real match data. */
+function seedStats(match, { shots, passes, possession, events }) {
+  match.stats = { shots, passes, possession };
+  match.events = events.map(([clock, text]) => ({ clock, text }));
+}
+
+/** Pose the midfield battle the cover shows: 1–0, a pass in flight, both teams up. */
 function poseCover(match) {
   pose(match, { score: [1, 0], clock: 72, phase: 'play' });
+  seedStats(match, {
+    shots: [3, 1],
+    passes: [7, 4],
+    possession: [52, 38],
+    events: [
+      [72, 'SHOT #5 HARBOR'],
+      [88, 'GOAL! #4 HARBOR 1–0'],
+    ],
+  });
   // Harbor (team 0) push forward down the right; Ember drop back to defend.
   place(match, 0, 0, PITCH.left + 30, PITCH_CENTER_Y);
   place(match, 0, 1, 560, 250);
   place(match, 0, 2, 520, 590);
-  place(match, 0, 3, 700, 330);
-  place(match, 0, 4, 760, 500); // the forward, on the ball
+  place(match, 0, 3, 700, 330); // the passer, ball just left his foot
+  place(match, 0, 4, 860, 470); // the forward, running onto the pass
   place(match, 1, 0, PITCH.right - 30, PITCH_CENTER_Y);
   place(match, 1, 1, 900, 260);
   place(match, 1, 2, 880, 600);
   place(match, 1, 3, 1000, 420);
   place(match, 1, 4, 1060, 520);
-  match.ball.owner = match.teams[0].players[4];
-  match.ball.x = 782;
-  match.ball.y = 492;
+  match.ball.owner = null;
+  match.ball.x = 800;
+  match.ball.y = 418;
   match.ball.z = 0;
-  match.ball.vx = 120;
-  match.ball.vy = -30;
+  match.ball.vx = 420;
+  match.ball.vy = 180;
   match.ball.trail = [
-    { x: 700, y: 505, z: 0 },
-    { x: 730, y: 500, z: 0 },
-    { x: 760, y: 496, z: 0 },
+    { x: 700, y: 330, z: 0 },
+    { x: 725, y: 352, z: 0 },
+    { x: 750, y: 374, z: 0 },
+    { x: 775, y: 396, z: 0 },
+    { x: 800, y: 418, z: 0 },
   ];
   match.controlled = match.teams[0].players[4];
   match.controlled.isControlled = true;
@@ -57,6 +76,15 @@ function poseCover(match) {
 /** Pose the moment after a goal: GOAL flash, confetti, the crowd on its feet. */
 function poseCelebration(match) {
   pose(match, { score: [2, 1], clock: 34, phase: 'goal', flash: 1 });
+  seedStats(match, {
+    shots: [4, 2],
+    passes: [9, 6],
+    possession: [60, 42],
+    events: [
+      [34, 'GOAL! #5 HARBOR 2–1'],
+      [41, 'SHOT #5 HARBOR'],
+    ],
+  });
   place(match, 0, 0, PITCH.left + 30, PITCH_CENTER_Y);
   place(match, 0, 1, 900, 300);
   place(match, 0, 2, 860, 600);
@@ -95,6 +123,15 @@ function poseCelebration(match) {
 /** Pose a shot on goal: the ball rising toward the top corner, keeper diving. */
 function poseShotOnGoal(match) {
   pose(match, { score: [1, 1], clock: 55, phase: 'play' });
+  seedStats(match, {
+    shots: [3, 2],
+    passes: [6, 5],
+    possession: [48, 44],
+    events: [
+      [55, 'SHOT #5 HARBOR'],
+      [71, 'SHOT #3 EMBER'],
+    ],
+  });
   place(match, 0, 0, PITCH.left + 30, PITCH_CENTER_Y);
   place(match, 0, 1, 700, 280);
   place(match, 0, 2, 640, 620);
@@ -125,6 +162,7 @@ function poseShotOnGoal(match) {
 /** Pose kickoff: both teams in formation, the ball on the spot, 2:00 to play. */
 function poseKickoff(match) {
   pose(match, { score: [0, 0], clock: 120, phase: 'play' });
+  seedStats(match, { shots: [0, 0], passes: [0, 0], possession: [0, 0], events: [] });
   match.teams.forEach((team) => {
     team.players.forEach((player) => {
       player.x = player.homeX;

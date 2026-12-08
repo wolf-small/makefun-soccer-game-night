@@ -44,6 +44,36 @@ export function createMatch() {
     elapsed: 0,
     result: null, // 'Harbor Lights win' | 'Draw' | ... once the whistle blows
     winner: -1, // team index, or -1 for a draw
+    goldenGoal: false, // tied at full time: the next goal wins the cup
+    overtime: 0, // seconds played past 2:00, while golden goal is on
+    stats: {
+      shots: [0, 0], // shots taken, per team
+      passes: [0, 0], // completed passes, per team
+      possession: [0, 0], // seconds on the ball, per team
+    },
+    events: [], // newest first, { clock, text }: goals and shots, for the log
+    report: null, // lazily built by updatePlay; closed over this match
+  };
+}
+
+/** Note a match event for the log panel: newest first, keep the last four. */
+function logEvent(match, text) {
+  match.events.unshift({ clock: match.clock, text });
+  if (match.events.length > 4) match.events.length = 4;
+}
+
+/** The report the players hand their shots and passes to: count them. */
+function makeReport(match) {
+  return {
+    onShot(team, shooter) {
+      match.stats.shots[team] += 1;
+      logEvent(match, `SHOT #${shooter.slot + 1} ${match.teams[team].short}`);
+    },
+    onPass(team, passer, receiver) {
+      match.stats.passes[team] += 1;
+      void receiver;
+      void passer;
+    },
   };
 }
 
@@ -113,6 +143,11 @@ function onGoal(match, scoringTeam, audio) {
   match.goalTimer = GOAL_CELEBRATION_SECONDS;
   match.flash = 1;
   match.goalScorer = match.ball.lastTouch;
+  const scorer = match.ball.lastTouch;
+  logEvent(
+    match,
+    `GOAL! ${scorer ? `#${scorer.slot + 1} ` : ''}${match.teams[scoringTeam].short} ${match.score[0]}–${match.score[1]}`,
+  );
   const goalX = scoringTeam === 0 ? PITCH.right : PITCH.left;
   spawnCheer(match, goalX, PITCH_CENTER_Y, 90);
   spawnCheer(match, PITCH_CENTER_X, PITCH.top + 30, 60);
@@ -121,14 +156,25 @@ function onGoal(match, scoringTeam, audio) {
 }
 
 function endMatch(match, audio) {
+  const [home, away] = match.score;
+  // Level at full time: no whistle — golden goal decides the cup instead.
+  if (!match.goldenGoal && home === away) {
+    match.goldenGoal = true;
+    match.overtime = 0;
+    match.clock = 0;
+    logEvent(match, `FULL TIME ${home}–${away} — GOLDEN GOAL`);
+    audio.whistle();
+    return;
+  }
   match.phase = 'fulltime';
   match.clock = 0;
-  const [home, away] = match.score;
   match.winner = home === away ? -1 : home > away ? 0 : 1;
   match.result =
     match.winner === -1
       ? 'It ends level — honours shared under the lights.'
-      : `${match.teams[match.winner].name} take the night.`;
+      : match.goldenGoal
+        ? `Golden goal! ${match.teams[match.winner].name} take the Harbor Cup.`
+        : `${match.teams[match.winner].name} take the night.`;
   audio.whistleLong();
 }
 
@@ -147,11 +193,18 @@ function switchControl(match) {
 
 function updatePlay(match, input, audio, dt) {
   match.elapsed += dt;
-  match.clock = Math.max(0, match.clock - dt);
+  match.report ??= makeReport(match);
+  if (match.goldenGoal) {
+    match.overtime += dt;
+  } else {
+    match.clock = Math.max(0, match.clock - dt);
+  }
   if (match.flash > 0) match.flash = Math.max(0, match.flash - dt * 0.7);
 
   const ball = match.ball;
   const carrier = ball.owner;
+  // Possession: whoever holds the ball owns the clock.
+  if (carrier) match.stats.possession[carrier.team] += dt;
 
   // Who the player drives: the carrier when we have it, else the nearest man.
   const shouldControlCarrier = carrier && carrier.team === 0 && carrier.role !== 'GK';
@@ -170,7 +223,7 @@ function updatePlay(match, input, audio, dt) {
     if (carrier === match.controlled) carryBall(ball, carrier, moveDir);
   }
 
-  updatePlayers(match.teams, ball, match.controlled, carrier, dt);
+  updatePlayers(match.teams, ball, match.controlled, carrier, dt, match.report);
 
   // Tackles: any opponent close to the carrier can poke it loose.
   if (carrier) {
@@ -206,11 +259,17 @@ function updatePlay(match, input, audio, dt) {
     const click = input.takeClick();
     if (click) {
       const receiver = passBall(ball, me, match.teams, { point: click });
-      if (receiver) audio.kick();
+      if (receiver) {
+        match.stats.passes[0] += 1;
+        audio.kick();
+      }
     } else if (input.wasPressed(KEYS.pass)) {
       const aim = { x: moveDir.x, y: moveDir.y };
       const receiver = passBall(ball, me, match.teams, aim);
-      if (receiver) audio.kick();
+      if (receiver) {
+        match.stats.passes[0] += 1;
+        audio.kick();
+      }
     }
     if (input.isHeld(KEYS.shoot)) {
       match.charging = true;
@@ -220,6 +279,7 @@ function updatePlay(match, input, audio, dt) {
       const mouse = input.mousePosition();
       const aimY = Math.max(-1, Math.min(1, (mouse.y - PITCH_CENTER_Y) / 200 + moveDir.y * 0.5));
       shootBall(ball, me, power, aimY, dt);
+      match.report.onShot(0, me);
       audio.kick();
       match.charge = 0;
       match.charging = false;
@@ -236,16 +296,21 @@ function updatePlay(match, input, audio, dt) {
   if (goal === 'goal-home') onGoal(match, 0, audio);
   else if (goal === 'goal-away') onGoal(match, 1, audio);
 
-  if (match.clock <= 0 && match.phase === 'play') endMatch(match, audio);
+  if (match.clock <= 0 && match.phase === 'play' && !match.goldenGoal) endMatch(match, audio);
   updateParticles(match, dt);
 }
 
-function updateGoalPhase(match, dt) {
+function updateGoalPhase(match, audio, dt) {
   match.goalTimer -= dt;
   if (match.flash > 0) match.flash = Math.max(0, match.flash - dt * 0.5);
   updatePlayers(match.teams, match.ball, null, null, dt);
   updateParticles(match, dt);
   if (match.goalTimer <= 0) {
+    // A goal in golden-goal time ends the cup on the spot.
+    if (match.goldenGoal) {
+      endMatch(match, audio);
+      return;
+    }
     match.phase = 'play';
     kickoff(match, match.score[0] > match.score[1] ? 1 : 0);
   }
@@ -272,6 +337,7 @@ export function updateMatch(match, input, audio, dt) {
     if (input.wasPressed(KEYS.restart)) {
       const fresh = createMatch();
       Object.assign(match, fresh);
+      match.report = null; // the old report closed over the old match
       startPlay(match, audio);
       return;
     }
@@ -279,6 +345,7 @@ export function updateMatch(match, input, audio, dt) {
     if (click && click.y > CANVAS_HEIGHT - 220 && click.y < CANVAS_HEIGHT - 150 && Math.abs(click.x - CANVAS_WIDTH / 2) < 150) {
       const fresh = createMatch();
       Object.assign(match, fresh);
+      match.report = null; // the old report closed over the old match
       startPlay(match, audio);
       return;
     }
@@ -286,7 +353,7 @@ export function updateMatch(match, input, audio, dt) {
     return;
   }
   if (match.phase === 'goal') {
-    updateGoalPhase(match, dt);
+    updateGoalPhase(match, audio, dt);
     return;
   }
   updatePlay(match, input, audio, dt);

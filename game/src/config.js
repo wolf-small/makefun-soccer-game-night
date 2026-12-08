@@ -4,11 +4,12 @@
 export const CANVAS_WIDTH = 1280;
 export const CANVAS_HEIGHT = 800;
 
-// The pitch lives below the scoreboard bar.
+// The pitch lives below the scoreboard bar (two rows: score, then the
+// mission line) and above the bottom HUD strip.
 export const PITCH = {
   left: 70,
   right: 1210,
-  top: 110,
+  top: 152,
   bottom: 730,
 };
 export const PITCH_CENTER_X = (PITCH.left + PITCH.right) / 2;
@@ -52,8 +53,8 @@ export const FORMATION = [
   { role: 'FW', x: 0.62, y: 0.62 },
 ];
 
-export const PLAYER_RADIUS = 13;
-export const BALL_RADIUS = 8;
+export const PLAYER_RADIUS = 17; // big enough to read at contact-sheet scale
+export const BALL_RADIUS = 11; // the ball must read at speed, even shrunk
 
 export const SPEEDS = {
   walk: 175, // px per second, base outfield speed

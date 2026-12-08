@@ -35,7 +35,7 @@ const CROWD = (() => {
       let y;
       if (side === 0) {
         x = 24 + rand() * (CANVAS_WIDTH - 48);
-        y = 70 + rand() * 32;
+        y = 70 + rand() * (PITCH.top - 88); // fill the band above the pitch
       } else if (side === 1) {
         x = 24 + rand() * (CANVAS_WIDTH - 48);
         y = CANVAS_HEIGHT - 48 + rand() * 34;
@@ -185,10 +185,10 @@ function drawPlayer(ctx, player, team) {
   ctx.stroke();
   ctx.fillStyle = team.shorts;
   ctx.beginPath();
-  ctx.arc(player.x, player.y + 7, 7, 0, Math.PI);
+  ctx.arc(player.x, player.y + 9, 9, 0, Math.PI);
   ctx.fill();
   ctx.fillStyle = '#0b1f1b';
-  ctx.font = 'bold 11px sans-serif';
+  ctx.font = 'bold 14px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(String(player.slot + 1), player.x, player.y - 1);
@@ -197,13 +197,13 @@ function drawPlayer(ctx, player, team) {
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(player.x, player.y, PLAYER_RADIUS + 6, 0, Math.PI * 2);
+    ctx.arc(player.x, player.y, PLAYER_RADIUS + 8, 0, Math.PI * 2);
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.moveTo(player.x, player.y - PLAYER_RADIUS - 16);
-    ctx.lineTo(player.x - 6, player.y - PLAYER_RADIUS - 7);
-    ctx.lineTo(player.x + 6, player.y - PLAYER_RADIUS - 7);
+    ctx.moveTo(player.x, player.y - PLAYER_RADIUS - 18);
+    ctx.lineTo(player.x - 6, player.y - PLAYER_RADIUS - 9);
+    ctx.lineTo(player.x + 6, player.y - PLAYER_RADIUS - 9);
     ctx.closePath();
     ctx.fill();
   }
@@ -212,8 +212,8 @@ function drawPlayer(ctx, player, team) {
 function drawBall(ctx, ball) {
   // Motion streak: the trail reads at speed.
   if (ball.trail.length > 1) {
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+    ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(ball.trail[0].x, ball.trail[0].y);
     for (const point of ball.trail) ctx.lineTo(point.x, point.y);
@@ -264,39 +264,108 @@ function formatClock(seconds) {
   return `${minutes}:${String(secs).padStart(2, '0')}`;
 }
 
+/** The mission line: the named twist and the win condition, always on screen. */
+function missionText(match) {
+  if (match.goldenGoal) return '★ GOLDEN GOAL — NEXT GOAL WINS THE HARBOR CUP';
+  return '★ GOLDEN-GOAL DERBY — LEAD AT FULL TIME WINS · TIED AT 2:00 → NEXT GOAL WINS';
+}
+
+/** Live match data, from the match's own counters: shots, passes, possession. */
+function statsText(match) {
+  const s = match.stats;
+  const totalPossession = s.possession[0] + s.possession[1];
+  const poss =
+    totalPossession > 0
+      ? `${Math.round((100 * s.possession[0]) / totalPossession)}–${Math.round((100 * s.possession[1]) / totalPossession)}`
+      : '–';
+  return `SHOTS ${s.shots[0]}–${s.shots[1]}   ·   PASSES ${s.passes[0]}–${s.passes[1]}   ·   POSSESSION ${poss}`;
+}
+
 function drawScoreboard(ctx, match) {
-  const barHeight = 62;
+  const barHeight = 100; // row 1: score, row 2: mission + live stats
   ctx.fillStyle = COLORS.hudBar;
   ctx.fillRect(0, 0, CANVAS_WIDTH, barHeight);
   ctx.fillStyle = COLORS.floodlight;
   ctx.fillRect(0, barHeight, CANVAS_WIDTH, 3);
 
   ctx.textBaseline = 'middle';
+  // Row 1: the teams, the score, the clock — big enough to read shrunk.
   ctx.fillStyle = COLORS.hudText;
-  ctx.font = 'bold 26px sans-serif';
+  ctx.font = 'bold 30px sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillText(match.teams[0].name.toUpperCase(), CANVAS_WIDTH / 2 - 90, 26);
+  ctx.fillText(match.teams[0].name.toUpperCase(), CANVAS_WIDTH / 2 - 96, 30);
   ctx.textAlign = 'left';
-  ctx.fillText(match.teams[1].name.toUpperCase(), CANVAS_WIDTH / 2 + 90, 26);
+  ctx.fillText(match.teams[1].name.toUpperCase(), CANVAS_WIDTH / 2 + 96, 30);
 
-  ctx.font = 'bold 34px sans-serif';
+  ctx.font = 'bold 40px sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(`${match.score[0]}  –  ${match.score[1]}`, CANVAS_WIDTH / 2, 28);
+  ctx.fillText(`${match.score[0]}  –  ${match.score[1]}`, CANVAS_WIDTH / 2, 32);
 
   // Team colour chips flanking the score, clear of the names.
   ctx.fillStyle = match.teams[0].shirt;
-  ctx.fillRect(CANVAS_WIDTH / 2 - 84, 16, 20, 20);
+  ctx.fillRect(CANVAS_WIDTH / 2 - 90, 18, 22, 22);
   ctx.fillStyle = match.teams[1].shirt;
-  ctx.fillRect(CANVAS_WIDTH / 2 + 64, 16, 20, 20);
+  ctx.fillRect(CANVAS_WIDTH / 2 + 68, 18, 22, 22);
 
-  ctx.fillStyle = COLORS.hudClock;
-  ctx.font = 'bold 26px sans-serif';
-  ctx.textAlign = 'right';
-  ctx.fillText(formatClock(match.clock), CANVAS_WIDTH - 36, 26);
+  if (match.goldenGoal) {
+    ctx.fillStyle = COLORS.hudClock;
+    ctx.font = 'bold 22px sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText('★ GOLDEN GOAL', CANVAS_WIDTH - 36, 30);
+  } else {
+    ctx.fillStyle = COLORS.hudClock;
+    ctx.font = 'bold 30px sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(formatClock(match.clock), CANVAS_WIDTH - 36, 30);
+  }
   ctx.fillStyle = COLORS.hudText;
   ctx.font = '15px sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(match.phase === 'fulltime' ? 'FULL TIME' : match.phase === 'goal' ? 'GOAL!' : 'UNDER THE FLOODLIGHTS', 36, 26);
+  ctx.fillText(
+    match.phase === 'fulltime'
+      ? 'FULL TIME'
+      : match.phase === 'goal'
+        ? 'GOAL!'
+        : match.goldenGoal
+          ? '★ GOLDEN GOAL'
+          : 'UNDER THE FLOODLIGHTS',
+    36,
+    30,
+  );
+
+  // Row 2: the mission on the left, the live match data on the right.
+  ctx.fillStyle = COLORS.hudClock;
+  ctx.font = 'bold 16px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(missionText(match), 36, 78);
+  ctx.fillStyle = COLORS.hudText;
+  ctx.font = '15px sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillText(statsText(match), CANVAS_WIDTH - 36, 78);
+}
+
+/** The match log: the last two real events, with the clock time they happened. */
+function drawMatchLog(ctx, match) {
+  const x = 280;
+  const y = CANVAS_HEIGHT - 66;
+  const w = 420;
+  ctx.fillStyle = 'rgba(6, 26, 23, 0.8)';
+  ctx.fillRect(x, y, w, 46);
+  ctx.fillStyle = COLORS.hudText;
+  ctx.font = '13px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  if (match.events.length === 0) {
+    ctx.fillText('MATCH LOG — goals and shots appear here', x + 12, y + 23);
+    return;
+  }
+  const first = match.events[0];
+  ctx.fillText(`${formatClock(first.clock)}   ${first.text}`, x + 12, y + 14);
+  if (match.events.length > 1) {
+    const second = match.events[1];
+    ctx.fillStyle = '#9fc4b8';
+    ctx.fillText(`${formatClock(second.clock)}   ${second.text}`, x + 12, y + 32);
+  }
 }
 
 function drawStaminaBar(ctx, match) {
@@ -337,7 +406,7 @@ function drawControlsHint(ctx) {
 
 function drawGoalFlash(ctx, match) {
   if (match.flash <= 0) return;
-  ctx.globalAlpha = match.flash * 0.38;
+  ctx.globalAlpha = match.flash * 0.2; // a wash, not a whiteout: the game stays visible
   ctx.fillStyle = COLORS.goalFlash;
   ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
   ctx.globalAlpha = 1;
@@ -367,7 +436,7 @@ function drawMenu(ctx, match) {
   ctx.fillStyle = COLORS.hudText;
   ctx.fillText('vs  EMBER ROVERS', CANVAS_WIDTH / 2, 348);
   ctx.font = '20px sans-serif';
-  ctx.fillText('A 2:00 night match · 5-a-side · first under the lights wins the evening', CANVAS_WIDTH / 2, 408);
+  ctx.fillText('A 2:00 night match · 5-a-side · GOLDEN-GOAL DERBY — tied at full time, next goal wins', CANVAS_WIDTH / 2, 408);
   ctx.fillStyle = '#123b33';
   ctx.fillRect(CANVAS_WIDTH / 2 - 150, 452, 300, 56);
   ctx.strokeStyle = COLORS.floodlight;
@@ -425,6 +494,7 @@ export function render(ctx, match) {
   drawScoreboard(ctx, match);
   if (match.phase === 'play' || match.phase === 'goal') {
     drawStaminaBar(ctx, match);
+    drawMatchLog(ctx, match);
     drawControlsHint(ctx);
   }
   if (match.phase === 'goal' || match.flash > 0) drawGoalFlash(ctx, match);
