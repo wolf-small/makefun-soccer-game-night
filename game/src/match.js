@@ -1,6 +1,7 @@
 // match.js — the match itself, one job: run the game from kickoff to full time.
 // Clock, score, phases (menu / play / goal / fulltime), possession, goals,
 // and the frame loop. Rendering lives in render.js, sound in audio.js.
+// The clock shows a 90:00 match: 120 real seconds map to 90 match minutes.
 
 import {
   BALL_RADIUS,
@@ -22,8 +23,9 @@ import { carryBall, createTeams, driveControlled, nearestOutfielder, passBall, p
 import { createBall, distance, resetBall, stepBall } from './physics.js';
 import { render } from './render.js';
 import { applyShot } from './shots.js';
+import { formatMatchClock } from './hud.js';
 
-/** A fresh match: kickoff formation, 0-0, a full 2:00 on the clock. */
+/** A fresh match: kickoff formation, 0-0, a full 90:00 on the board. */
 export function createMatch() {
   const teams = createTeams();
   return {
@@ -42,23 +44,27 @@ export function createMatch() {
     muted: false,
     frozen: false, // demo screenshots: the state is posed, the clock stands still
     elapsed: 0,
-    result: null, // 'Harbor Lights win' | 'Draw' | ... once the whistle blows
+    result: null, // 'Copperfield win' | 'Draw' | ... once the whistle blows
     winner: -1, // team index, or -1 for a draw
-    goldenGoal: false, // tied at full time: the next goal wins the cup
-    overtime: 0, // seconds played past 2:00, while golden goal is on
+    goldenGoal: false, // level at 90:00: the next goal wins the bowl
+    overtime: 0, // seconds played past 90:00, while sudden death is on
     stats: {
       shots: [0, 0], // shots taken, per team
       passes: [0, 0], // completed passes, per team
       possession: [0, 0], // seconds on the ball, per team
     },
-    events: [], // newest first, { clock, text }: goals and shots, for the log
+    events: [], // newest first, { clock, clockText, text }: goals and shots
     report: null, // lazily built by updatePlay; closed over this match
+    shotName: null, // the ?shot= pose in force, or null in live play
+    shotCrowd: null, // crowd state forced by a pose: seated | leaning | erupting
+    ledGoal: false, // a pose's LED boards flash GOAL! without the centre banner
+    runHighlight: null, // the green runner a pose points at, or null
   };
 }
 
 /** Note a match event for the log panel: newest first, keep the last four. */
 function logEvent(match, text) {
-  match.events.unshift({ clock: match.clock, text });
+  match.events.unshift({ clock: match.clock, clockText: formatMatchClock(match), text });
   if (match.events.length > 4) match.events.length = 4;
 }
 
@@ -144,6 +150,17 @@ function onGoal(match, scoringTeam, audio) {
   match.flash = 1;
   match.goalScorer = match.ball.lastTouch;
   const scorer = match.ball.lastTouch;
+  if (scorer) {
+    scorer.pose = 'celebrate';
+    scorer.poseT = 0;
+  }
+  // The nearest conceding player drops his head.
+  const conceding = match.teams[1 - scoringTeam];
+  const sad = nearestOutfielder(conceding, match.ball);
+  if (sad) {
+    sad.pose = 'disappointed';
+    sad.poseT = 0;
+  }
   logEvent(
     match,
     `GOAL! ${scorer ? `#${scorer.slot + 1} ` : ''}${match.teams[scoringTeam].short} ${match.score[0]}–${match.score[1]}`,
@@ -157,12 +174,12 @@ function onGoal(match, scoringTeam, audio) {
 
 function endMatch(match, audio) {
   const [home, away] = match.score;
-  // Level at full time: no whistle — golden goal decides the cup instead.
+  // Level at full time: no whistle — sudden death decides the bowl instead.
   if (!match.goldenGoal && home === away) {
     match.goldenGoal = true;
     match.overtime = 0;
     match.clock = 0;
-    logEvent(match, `FULL TIME ${home}–${away} — GOLDEN GOAL`);
+    logEvent(match, `FULL TIME ${home}–${away} — SUDDEN DEATH`);
     audio.whistle();
     return;
   }
@@ -173,8 +190,15 @@ function endMatch(match, audio) {
     match.winner === -1
       ? 'It ends level — honours shared under the lights.'
       : match.goldenGoal
-        ? `Golden goal! ${match.teams[match.winner].name} take the Harbor Cup.`
-        : `${match.teams[match.winner].name} take the night.`;
+        ? `Sudden death! ${match.teams[match.winner].name} take the Verdant Bowl.`
+        : `${match.teams[match.winner].name} take the derby.`;
+  // The winners celebrate, the losers drop their heads.
+  for (const team of match.teams) {
+    for (const player of team.players) {
+      player.pose = team.teamIndex === match.winner ? 'celebrate' : 'disappointed';
+      player.poseT = 0;
+    }
+  }
   audio.whistleLong();
 }
 
@@ -306,7 +330,7 @@ function updateGoalPhase(match, audio, dt) {
   updatePlayers(match.teams, match.ball, null, null, dt);
   updateParticles(match, dt);
   if (match.goalTimer <= 0) {
-    // A goal in golden-goal time ends the cup on the spot.
+    // A goal in sudden-death time ends the bowl on the spot.
     if (match.goldenGoal) {
       endMatch(match, audio);
       return;
@@ -342,7 +366,8 @@ export function updateMatch(match, input, audio, dt) {
       return;
     }
     const click = input.takeClick();
-    if (click && click.y > CANVAS_HEIGHT - 220 && click.y < CANVAS_HEIGHT - 150 && Math.abs(click.x - CANVAS_WIDTH / 2) < 150) {
+    // The PLAY AGAIN row of the centred full-time card (x 420–860, y 460–520).
+    if (click && click.y > 460 && click.y < 520 && click.x > 420 && click.x < 860) {
       const fresh = createMatch();
       Object.assign(match, fresh);
       match.report = null; // the old report closed over the old match

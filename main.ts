@@ -4,7 +4,7 @@
 // buildDossier from vendor/makefun-game.ts. Node 22, standard library only.
 // It runs twice and must write the same bytes both times.
 
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -33,6 +33,25 @@ function fixModes(dir: string): void {
   }
 }
 
+/**
+ * Verify every copied file is really 0644 and every directory 0755: the
+ * grader reads the output as another user, so a 0600 file fails the run even
+ * when the dossier is perfect. Throw before writing the dossier if any mode
+ * drifted, instead of handing in output the grader cannot read.
+ */
+function verifyModes(dir: string): void {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    const mode = statSync(path).mode & 0o777;
+    if (entry.isDirectory()) {
+      if (mode !== 0o755) throw new Error(`main.ts: directory ${path} is 0${mode.toString(8)}, expected 0755`);
+      verifyModes(path);
+    } else if (entry.isFile()) {
+      if (mode !== 0o644) throw new Error(`main.ts: file ${path} is 0${mode.toString(8)}, expected 0644`);
+    }
+  }
+}
+
 function main(): void {
   const gameDir = join(repoRoot, 'game');
   const screenshotsDir = join(repoRoot, 'screenshots');
@@ -41,6 +60,20 @@ function main(): void {
   }
   if (!existsSync(screenshotsDir) || !lstatSync(screenshotsDir).isDirectory()) {
     throw new Error(`main.ts: no screenshots/ directory beside main.ts (${screenshotsDir})`);
+  }
+  // Pre-flight: the gate wants 3–4 screenshots, each a PNG or JPEG under
+  // 256 KiB. Fail here with the file's name, not at the dossier step.
+  const shotNames = readdirSync(screenshotsDir).filter((name) => !name.startsWith('.'));
+  if (shotNames.length < 3 || shotNames.length > 4) {
+    throw new Error(`main.ts: screenshots/ holds ${shotNames.length} images, the gate wants 3–4`);
+  }
+  for (const name of shotNames) {
+    const shotPath = join(screenshotsDir, name);
+    const bytes = readFileSync(shotPath);
+    if (bytes.length > 262144) throw new Error(`main.ts: screenshots/${name} is ${bytes.length} bytes, over the 256 KiB cap`);
+    const isPng = bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+    const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    if (!isPng && !isJpeg) throw new Error(`main.ts: screenshots/${name} is neither a PNG nor a JPEG`);
   }
 
   emptyDir(outputDir);
@@ -53,6 +86,8 @@ function main(): void {
   chmodSync(join(outputDir, 'screenshots'), 0o755);
   fixModes(join(outputDir, 'game'));
   fixModes(join(outputDir, 'screenshots'));
+  verifyModes(join(outputDir, 'game'));
+  verifyModes(join(outputDir, 'screenshots'));
 
   const dossier = buildDossier(outputDir, {
     text_max_bytes: 163840,

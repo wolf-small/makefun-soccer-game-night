@@ -1,59 +1,67 @@
-// config.js — every tunable number for Harbor Lights FC vs Ember Rovers.
-// One job: constants. Nothing here imports anything, nothing here runs.
+// config.js — every tunable number for the Verdant Bowl derby.
+// Copperfield United vs Marlowe Athletic, 6-a-side, a bright daytime final
+// under a painted sky. One job: constants. Nothing here imports anything.
 
+// The pitch sits below the painted stands band and the LED boards, and above
+// the bottom HUD strip. Grass fills most of the frame; sky is a thin band.
 export const CANVAS_WIDTH = 1280;
 export const CANVAS_HEIGHT = 800;
 
-// The pitch lives below the scoreboard bar (two rows: score, then the
-// mission line) and above the bottom HUD strip.
+export const STADIUM_BAND_HEIGHT = 240; // painted sky + roof + stands image
+export const LED_STRIP_HEIGHT = 18; // boards along the far touchline
+
 export const PITCH = {
   left: 70,
   right: 1210,
-  top: 152,
-  bottom: 730,
+  top: STADIUM_BAND_HEIGHT + LED_STRIP_HEIGHT,
+  bottom: 756,
 };
 export const PITCH_CENTER_X = (PITCH.left + PITCH.right) / 2;
 export const PITCH_CENTER_Y = (PITCH.top + PITCH.bottom) / 2;
 export const GOAL_MOUTH_HALF = 70; // goal mouth half-height, in pitch pixels
-export const GOAL_DEPTH = 26; // how far the net sticks out past the line
+export const GOAL_DEPTH = 34; // how far the net sticks out past the line
 
-export const MATCH_LENGTH_SECONDS = 120; // a 2:00 match
+export const MATCH_LENGTH_SECONDS = 120; // a 2:00 match, shown as 90:00
 export const GOAL_CELEBRATION_SECONDS = 2.6;
 
 export const TEAM_DEFS = [
   {
-    name: 'Harbor Lights',
-    short: 'HARBOR',
-    shirt: '#2fd6c2',
-    shirtTrim: '#eafaf6',
-    shorts: '#0e2f2b',
-    socks: '#2fd6c2',
+    name: 'Copperfield',
+    short: 'COPPERFIELD',
+    shirt: '#e07b28',
+    shirtTrim: '#ffe9d6',
+    shorts: '#1d2f4a',
+    socks: '#e07b28',
     attacksRight: true,
-    homeKit: 'teal',
+    homeKit: 'copper',
+    keeperShirt: '#f2e14c',
   },
   {
-    name: 'Ember Rovers',
-    short: 'EMBER',
-    shirt: '#ff7a2f',
-    shirtTrim: '#ffe9d6',
-    shorts: '#2b1408',
-    socks: '#ff7a2f',
+    name: 'Marlowe',
+    short: 'MARLOWE',
+    shirt: '#149a6c',
+    shirtTrim: '#eafaf6',
+    shorts: '#f4fbf7',
+    socks: '#149a6c',
     attacksRight: false,
-    homeKit: 'ember',
+    homeKit: 'marlowe',
+    keeperShirt: '#7b5cff',
   },
 ];
 
-// 5-a-side: one keeper and four outfielders. Home spots are fractions of the
+// 6-a-side: one keeper and five outfielders. Home spots are fractions of the
 // pitch, mirrored per team; x is measured from the team's own goal.
 export const FORMATION = [
   { role: 'GK', x: 0.04, y: 0.5 },
-  { role: 'DF', x: 0.26, y: 0.28 },
-  { role: 'DF', x: 0.26, y: 0.72 },
-  { role: 'MF', x: 0.46, y: 0.38 },
-  { role: 'FW', x: 0.62, y: 0.62 },
+  { role: 'DF', x: 0.24, y: 0.26 },
+  { role: 'DF', x: 0.24, y: 0.74 },
+  { role: 'MF', x: 0.44, y: 0.35 },
+  { role: 'MF', x: 0.44, y: 0.65 },
+  { role: 'FW', x: 0.6, y: 0.5 },
 ];
 
-export const PLAYER_RADIUS = 17; // big enough to read at contact-sheet scale
+export const PLAYER_RADIUS = 17; // physics radius, kept for tackles and pickups
+export const FIGURE_HEIGHT = 104; // drawn 2.5D figure, boots to hair
 export const BALL_RADIUS = 11; // the ball must read at speed, even shrunk
 
 export const SPEEDS = {
@@ -104,16 +112,27 @@ export const KEYS = {
 };
 
 export const COLORS = {
-  pitchA: '#0e4a3f', // deep teal mowing stripe A
-  pitchB: '#0b3d35', // deep teal mowing stripe B
-  line: '#e8f5ef',
+  pitchA: '#2f9e57', // vivid mown green, stripe A
+  pitchB: '#2a8f4e', // vivid mown green, stripe B
+  pitchWear: 'rgba(214, 178, 94, 0.20)', // worn grass before each goal
+  line: '#ffffff',
   floodlight: '#ffb347', // amber floodlight glow
   crowdDotA: '#ffd9a0',
   crowdDotB: '#9fd8cf',
   crowdDotC: '#ff9d7a',
-  hudBar: 'rgba(6, 26, 23, 0.82)',
-  hudText: '#f2f7f4',
+  hudBar: 'rgba(8, 42, 32, 0.88)',
+  hudText: '#f4fbf7',
   hudClock: '#ffc46b',
   goalFlash: '#ffd23e',
-  fulltimeVeil: 'rgba(4, 18, 15, 0.78)',
+  fulltimeVeil: 'rgba(4, 26, 20, 0.82)',
+  board: '#0d3b2e', // scoreboard panel
+  boardTrim: '#ffb347',
 };
+
+// The painted stadium backdrop: sky, roof, floodlights, empty stepped stands.
+// Crowd rows are drawn over it in code, so the stands stay aligned.
+export const STADIUM_IMAGE = 'assets/stadium-backdrop.webp';
+export const CROWD_ROWS = [118, 148, 178, 205]; // crowd rows over the stands
+
+// The big central scoreboard hangs over the stands, readable at a glance.
+export const SCOREBOARD = { x: 300, y: 12, w: 680, h: 100 };

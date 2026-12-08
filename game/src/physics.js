@@ -27,6 +27,24 @@ export function resetBall(ball) {
   ball.trail.length = 0;
 }
 
+/** Distance between two pitch points. */
+export function distance(ax, ay, bx, by) {
+  return Math.hypot(ax - bx, ay - by);
+}
+
+/** Kick the ball from (x, y) toward (tx, ty) at a speed, with optional lift and curve. */
+export function kickBall(ball, fromX, fromY, toX, toY, speed, lift = 0, curve = 0) {
+  const dx = toX - fromX;
+  const dy = toY - fromY;
+  const len = Math.hypot(dx, dy) || 1;
+  ball.owner = null;
+  ball.vx = (dx / len) * speed;
+  ball.vy = (dy / len) * speed;
+  ball.vz = lift;
+  ball.curve = curve;
+  ball.trail.length = 0;
+}
+
 function recordTrail(ball) {
   ball.trail.push({ x: ball.x, y: ball.y, z: ball.z });
   if (ball.trail.length > 14) ball.trail.shift();
@@ -53,10 +71,7 @@ export function stepBall(ball, dt) {
 
   // A curled shot bends while it flies, then straightens out.
   if (ball.curve !== 0 && ball.z > 0) {
-    const sideX = 0;
-    const sideY = ball.curve * dt;
-    ball.vy += sideY;
-    ball.vx += sideX;
+    ball.vy += ball.curve * dt;
     ball.curve *= Math.pow(0.25, dt);
     if (Math.abs(ball.curve) < 4) ball.curve = 0;
   }
@@ -109,22 +124,4 @@ export function stepBall(ball, dt) {
     }
   }
   return null;
-}
-
-/** Distance between two pitch points. */
-export function distance(ax, ay, bx, by) {
-  return Math.hypot(ax - bx, ay - by);
-}
-
-/** Kick the ball from (x, y) toward (tx, ty) at a speed, with optional lift and curve. */
-export function kickBall(ball, fromX, fromY, toX, toY, speed, lift = 0, curve = 0) {
-  const dx = toX - fromX;
-  const dy = toY - fromY;
-  const len = Math.hypot(dx, dy) || 1;
-  ball.owner = null;
-  ball.vx = (dx / len) * speed;
-  ball.vy = (dy / len) * speed;
-  ball.vz = lift;
-  ball.curve = curve;
-  ball.trail.length = 0;
 }
